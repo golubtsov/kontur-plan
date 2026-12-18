@@ -1,0 +1,5 @@
+/node_modules/
+/dist/
+/target/
+/src/generated/
+/src-tauri/gen/schemas/
