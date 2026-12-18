@@ -8,12 +8,50 @@ pub struct Entry {
     min: u32,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStatus {
+    Todo,
+    InProgress,
+    Done,
+}
+
+impl TaskStatus {
+    pub fn parse(value: &str) -> Result<Self, &'static str> {
+        match value {
+            "todo" => Ok(Self::Todo),
+            "in_progress" => Ok(Self::InProgress),
+            "done" => Ok(Self::Done),
+            _ => Err("Неизвестный статус карточки."),
+        }
+    }
+}
+
+pub enum CardPlacement<'a> {
+    Before(&'a str),
+    After(&'a str),
+    End,
+}
+
+impl<'a> CardPlacement<'a> {
+    pub fn parse(position: &str, anchor: &'a str) -> Result<Self, &'static str> {
+        match position {
+            "before" if !anchor.is_empty() => Ok(Self::Before(anchor)),
+            "after" if !anchor.is_empty() => Ok(Self::After(anchor)),
+            "end" if anchor.is_empty() => Ok(Self::End),
+            _ => Err("Неизвестная позиция карточки."),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Task {
     id: String,
     name: String,
     minutes: u32,
     logs: Vec<Entry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    status: Option<TaskStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     after: Option<NaiveDate>,
 }
@@ -22,6 +60,18 @@ impl Task {
     fn remaining(&self) -> u32 {
         self.minutes
             .saturating_sub(self.logs.iter().map(|log| log.min).sum())
+    }
+
+    fn status(&self) -> TaskStatus {
+        self.status.unwrap_or_else(|| {
+            if self.remaining() == 0 {
+                TaskStatus::Done
+            } else if self.remaining() < self.minutes {
+                TaskStatus::InProgress
+            } else {
+                TaskStatus::Todo
+            }
+        })
     }
 }
 
@@ -45,6 +95,10 @@ fn is_false(value: &bool) -> bool {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Plan {
     projects: Vec<Project>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    standalone_tasks: Vec<Task>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    board_order: Vec<String>,
     budgets: [u32; 5],
     reserve: u32,
     limit: usize,
@@ -65,6 +119,121 @@ fn valid_name(name: &str) -> bool {
 }
 
 impl Plan {
+    pub fn empty() -> Self {
+        Self {
+            projects: Vec::new(),
+            standalone_tasks: Vec::new(),
+            board_order: Vec::new(),
+            budgets: [120; 5],
+            reserve: 15,
+            limit: 2,
+            scheduled: BTreeMap::new(),
+        }
+    }
+
+    pub fn move_card(&mut self, id: &str, status: TaskStatus) -> Result<(), &'static str> {
+        if self.task_mut(id)?.status() != status {
+            self.place_card(id, status, CardPlacement::End)?;
+        }
+        Ok(())
+    }
+
+    fn board_tasks(&self) -> impl Iterator<Item = &Task> {
+        self.standalone_tasks
+            .iter()
+            .chain(self.projects.iter().flat_map(|p| &p.tasks))
+    }
+
+    pub fn normalize_board_order(&mut self) {
+        let known: HashSet<String> = self.board_tasks().map(|task| task.id.clone()).collect();
+        self.board_order.retain(|id| known.contains(id));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn normalize_card_statuses(&mut self) {
+        for task in self.standalone_tasks.iter_mut().chain(
+            self.projects
+                .iter_mut()
+                .flat_map(|project| &mut project.tasks),
+        ) {
+            task.status = Some(task.status());
+        }
+    }
+
+    fn ordered_card_ids(&self) -> Vec<String> {
+        let natural: Vec<String> = self.board_tasks().map(|task| task.id.clone()).collect();
+        let known: HashSet<&String> = natural.iter().collect();
+        let mut seen = HashSet::new();
+        self.board_order
+            .iter()
+            .chain(&natural)
+            .filter(|id| known.contains(*id) && seen.insert((*id).clone()))
+            .cloned()
+            .collect()
+    }
+
+    pub fn place_card(
+        &mut self,
+        id: &str,
+        status: TaskStatus,
+        placement: CardPlacement<'_>,
+    ) -> Result<(), &'static str> {
+        let mut order = self.ordered_card_ids();
+        if !order.iter().any(|candidate| candidate == id) {
+            return Err("Карточка не найдена.");
+        }
+        order.retain(|candidate| candidate != id);
+        let index = match placement {
+            CardPlacement::Before(anchor) | CardPlacement::After(anchor) => {
+                if !self
+                    .board_tasks()
+                    .any(|task| task.id == anchor && task.status() == status)
+                {
+                    return Err("Позиция изменилась. Повтори перемещение.");
+                }
+                let index = order
+                    .iter()
+                    .position(|candidate| candidate == anchor)
+                    .ok_or("Позиция изменилась. Повтори перемещение.")?;
+                index + usize::from(matches!(placement, CardPlacement::After(_)))
+            }
+            CardPlacement::End => order.len(),
+        };
+        order.insert(index, id.to_owned());
+        self.task_mut(id)?.status = Some(status);
+        self.board_order = order;
+        Ok(())
+    }
+
+    pub fn add_card(
+        &mut self,
+        id: String,
+        name: String,
+        project_id: Option<&str>,
+    ) -> Result<(), &'static str> {
+        let task = Task {
+            id: id.clone(),
+            name: name.trim().to_owned(),
+            minutes: 45,
+            logs: Vec::new(),
+            status: Some(TaskStatus::Todo),
+            after: None,
+        };
+        if let Some(project_id) = project_id {
+            let project = self
+                .projects
+                .iter_mut()
+                .find(|p| p.id == project_id && !p.paused)
+                .ok_or("Проект не найден.")?;
+            project.example = false;
+            project.tasks.insert(0, task);
+        } else {
+            self.standalone_tasks.insert(0, task);
+        }
+        self.board_order.insert(0, id);
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.reserve > 60
             || !(1..=4).contains(&self.limit)
@@ -87,18 +256,32 @@ impl Plan {
             {
                 return Err(INVALID);
             }
-            for t in &p.tasks {
-                let mut days = HashSet::new();
-                if !valid_id(&t.id)
-                    || !ids.insert(&t.id)
-                    || !valid_name(&t.name)
-                    || !(1..=6000).contains(&t.minutes)
-                    || t.logs.iter().any(|l| l.min == 0 || !days.insert(l.day))
-                    || t.logs.iter().map(|l| u64::from(l.min)).sum::<u64>() > u64::from(t.minutes)
-                {
-                    return Err(INVALID);
-                }
+        }
+        for t in self
+            .projects
+            .iter()
+            .flat_map(|p| &p.tasks)
+            .chain(&self.standalone_tasks)
+        {
+            let mut days = HashSet::new();
+            if !valid_id(&t.id)
+                || !ids.insert(&t.id)
+                || !valid_name(&t.name)
+                || !(1..=6000).contains(&t.minutes)
+                || t.logs.iter().any(|l| l.min == 0 || !days.insert(l.day))
+                || t.logs.iter().map(|l| u64::from(l.min)).sum::<u64>() > u64::from(t.minutes)
+            {
+                return Err(INVALID);
             }
+        }
+        let mut order_ids = HashSet::new();
+        let card_ids: HashSet<&str> = self.board_tasks().map(|task| task.id.as_str()).collect();
+        if self
+            .board_order
+            .iter()
+            .any(|id| !card_ids.contains(id.as_str()) || !order_ids.insert(id))
+        {
+            return Err(INVALID);
         }
         Ok(())
     }
@@ -107,6 +290,7 @@ impl Plan {
         self.projects
             .iter_mut()
             .flat_map(|p| &mut p.tasks)
+            .chain(&mut self.standalone_tasks)
             .find(|t| t.id == id)
             .ok_or("Этап не найден.")
     }
@@ -309,7 +493,8 @@ mod browser {
     }
 
     fn plan(json: &str) -> Result<Plan, JsValue> {
-        let plan: Plan = serde_json::from_str(json).map_err(error)?;
+        let mut plan: Plan = serde_json::from_str(json).map_err(error)?;
+        plan.normalize_board_order();
         plan.validate().map_err(error)?;
         Ok(plan)
     }
@@ -323,6 +508,29 @@ mod browser {
     pub fn stamp_plan(json: &str, now: &str) -> Result<String, JsValue> {
         let mut plan = plan(json)?;
         plan.stamp(date(now)?);
+        serde_json::to_string(&plan).map_err(error)
+    }
+
+    #[wasm_bindgen]
+    pub fn validate_plan(json: &str) -> Result<String, JsValue> {
+        serde_json::to_string(&plan(json)?).map_err(error)
+    }
+
+    #[wasm_bindgen]
+    pub fn place_card(
+        json: &str,
+        id: &str,
+        status: &str,
+        position: &str,
+        anchor: &str,
+    ) -> Result<String, JsValue> {
+        let mut plan = plan(json)?;
+        plan.place_card(
+            id,
+            TaskStatus::parse(status).map_err(error)?,
+            CardPlacement::parse(position, anchor).map_err(error)?,
+        )
+        .map_err(error)?;
         serde_json::to_string(&plan).map_err(error)
     }
 

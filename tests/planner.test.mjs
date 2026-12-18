@@ -4,6 +4,7 @@ initSync({ module: await readFile(new URL('../src/generated/kontur_core_bg.wasm'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {add,monday,dow,dayNum,empty,seed,schedule,stamp,record,left,progress,spent,defer,nextWorkday,range,sum} from '../src/planner.ts'
+import {taskStatus, withTaskStatuses, validateState, completion, finished, placeCard} from '../src/planner.ts'
 
 const fri = '2026-12-18', mon='2026-12-21'
 const project=(id,priority,...mins)=>({id,name:id,priority,category:0,tasks:mins.map((minutes,i)=>({id:id+i,name:id+i,minutes,logs:[]}))})
@@ -87,6 +88,52 @@ test('Mark complete and undo preserve previous sessions',()=>{
   record(s,'A0',-40,mon)
   assert.equal(spent(s.projects[0].tasks[0]),40)
   assert.deepEqual(mins(s),[40])
+})
+
+test('Existing plans migrate to board statuses without changing time history',()=>{
+  const old=setup(project('A',2,60,60,60))
+  record(old,'A0',60,mon);record(old,'A1',20,mon)
+  const state=withTaskStatuses(old)
+  assert.deepEqual(state.projects[0].tasks.map(taskStatus),['done','in_progress','todo'])
+  assert.deepEqual(state.projects[0].tasks.map(t=>t.logs),old.projects[0].tasks.map(t=>t.logs))
+  state.projects[0].tasks[0].status='todo'
+  state.projects[0].tasks[2].status='done'
+  const restored=validateState(state)
+  assert.deepEqual(restored.projects[0].tasks.map(taskStatus),['todo','in_progress','done'])
+  assert.equal(completion(restored.projects[0]),33)
+  assert.equal(finished(restored.projects[0]),false)
+  assert.equal(spent(restored.projects[0].tasks[0]),60)
+  assert.equal(spent(restored.projects[0].tasks[2]),0)
+})
+
+test('Standalone cards keep their explicit status and can record time independently',()=>{
+  const state=setup(project('A',2,60))
+  state.standalone_tasks=[{id:'idea',name:'Идея',minutes:45,logs:[],status:'todo'}]
+  let restored=validateState(state)
+  record(restored,'idea',15,mon)
+  restored.standalone_tasks[0].status='done'
+  restored=validateState(restored)
+  assert.equal(taskStatus(restored.standalone_tasks[0]),'done')
+  assert.equal(spent(restored.standalone_tasks[0]),15)
+  assert.equal(restored.projects[0].tasks.length,1)
+  restored.standalone_tasks[0].id='A0'
+  assert.throws(()=>validateState(restored))
+})
+
+test('Manual ordering works across projects, keeps history and removes deleted references',()=>{
+  const state=setup(project('A',2,60,60),project('B',2,60))
+  state.standalone_tasks=[{id:'idea',name:'Idea',minutes:45,logs:[],status:'todo'}]
+  record(state,'A0',15,mon)
+  const first=placeCard(state,'A1','todo',{position:'before',anchor:'idea'})
+  assert.deepEqual(first.board_order,['A1','idea','A0','B0'])
+  const second=placeCard(first,'B0','todo',{position:'after',anchor:'A1'})
+  assert.deepEqual(second.board_order,['A1','B0','idea','A0'])
+  const third=placeCard(second,'A0','todo',{position:'before',anchor:'A1'})
+  assert.deepEqual(third.board_order,['A0','A1','B0','idea'])
+  assert.equal(spent(third.projects[0].tasks[0]),15)
+  assert.deepEqual(third.projects[0].tasks.map(t=>t.id),['A0','A1'])
+  third.projects=third.projects.filter(p=>p.id!=='B')
+  assert.deepEqual(validateState(third).board_order,['A0','A1','idea'])
 })
 test('Across combinations of budgets, reserve, limits and priorities, allocation stays valid',()=>{
   for(let i=0;i<120;i++){

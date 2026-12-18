@@ -2,7 +2,11 @@
 
 use kontur_core::{
     Plan,
-    storage::{Loaded, Store, write_export},
+    storage::{
+        Loaded, Store,
+        notes::{NotesSnapshot, NotesStore},
+        write_export,
+    },
 };
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State};
@@ -19,6 +23,40 @@ fn save_plan(store: State<'_, Mutex<Store>>, version: u64, state: Plan) -> Resul
         .lock()
         .map_err(|e| e.to_string())?
         .save(version, state)
+}
+
+#[tauri::command]
+fn load_notes(store: State<'_, NotesStore>) -> Result<NotesSnapshot, String> {
+    store.load()
+}
+
+#[tauri::command]
+fn save_note(
+    store: State<'_, NotesStore>,
+    id: String,
+    version: u64,
+    markdown: String,
+) -> Result<NotesSnapshot, String> {
+    store.save(&id, version, markdown)
+}
+
+#[tauri::command]
+fn delete_note(
+    store: State<'_, NotesStore>,
+    id: String,
+    version: u64,
+) -> Result<NotesSnapshot, String> {
+    store.delete(&id, version)
+}
+
+#[tauri::command]
+fn move_note(
+    store: State<'_, NotesStore>,
+    id: String,
+    x: u32,
+    y: u32,
+) -> Result<NotesSnapshot, String> {
+    store.move_note(&id, x, y)
 }
 
 #[tauri::command]
@@ -42,10 +80,20 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            app.manage(Mutex::new(Store::new(&app.path().app_local_data_dir()?)));
+            let directory = app.path().app_local_data_dir()?;
+            app.manage(Mutex::new(Store::new(&directory)));
+            app.manage(NotesStore::new(&directory));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_plan, save_plan, export_plan])
+        .invoke_handler(tauri::generate_handler![
+            load_plan,
+            save_plan,
+            export_plan,
+            load_notes,
+            save_note,
+            delete_note,
+            move_note
+        ])
         .run(tauri::generate_context!())
         .expect("Не удалось запустить Контур План");
 }

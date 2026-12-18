@@ -1,0 +1,13 @@
+{
+  "id": "konturPlan",
+  "name": "Контур План",
+  "description": "Личная канбан-доска с общим хранилищем Контур План",
+  "version": "1.2.0",
+  "author": "Kontur Plan",
+  "type": "desktop",
+  "capabilities": ["desktop-widget"],
+  "component": "./KonturBoard.qml",
+  "icon": "view_kanban",
+  "requires_dms": ">=2.1.0",
+  "permissions": ["settings_read", "settings_write"]
+}

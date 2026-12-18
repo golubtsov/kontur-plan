@@ -8,6 +8,8 @@ use std::{
 
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
 
+pub mod notes;
+
 #[derive(Serialize, Deserialize)]
 pub struct Snapshot {
     pub version: u64,
@@ -37,15 +39,7 @@ impl Store {
             .path
             .parent()
             .expect("plan.json is inside the data directory");
-        fs::create_dir_all(directory)?;
-        let lock = fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(directory.join("plan.lock"))?;
-        lock.lock()?;
-        Ok(lock)
+        lock_file(directory, "plan.lock")
     }
 
     fn backup(&self) -> PathBuf {
@@ -86,15 +80,51 @@ impl Store {
         })
     }
 
-    pub fn save(&self, version: u64, state: Plan) -> Result<u64, String> {
-        let _lock = self.lock().map_err(|e| e.to_string())?;
+    pub fn save(&self, version: u64, mut state: Plan) -> Result<u64, String> {
+        state.normalize_board_order();
         state.validate()?;
+        state.normalize_card_statuses();
+        let _lock = self.lock().map_err(|e| e.to_string())?;
         let current = self.current()?;
+        self.save_locked(version, &state, current)
+    }
+
+    pub fn update(
+        &self,
+        change: impl FnOnce(&mut Plan) -> Result<(), &'static str>,
+    ) -> Result<Loaded, String> {
+        let _lock = self.lock().map_err(|e| e.to_string())?;
+        let current = self.current()?;
+        let version = current.as_ref().map_or(0, |(snapshot, _)| snapshot.version);
+        let mut state = current
+            .as_ref()
+            .map_or_else(Plan::empty, |(snapshot, _)| snapshot.state.clone());
+        change(&mut state)?;
+        state.normalize_board_order();
+        state.validate()?;
+        state.normalize_card_statuses();
+        let version = self.save_locked(version, &state, current)?;
+        Ok(Loaded {
+            version,
+            state: Some(state),
+            recovered: false,
+        })
+    }
+
+    fn save_locked(
+        &self,
+        version: u64,
+        state: &Plan,
+        current: Option<(Snapshot, bool)>,
+    ) -> Result<u64, String> {
         if current.as_ref().map_or(0, |(snapshot, _)| snapshot.version) != version {
             return Err("План уже изменён. Перезапусти приложение перед повторной правкой.".into());
         }
         let version = version.checked_add(1).ok_or("Неверная версия плана.")?;
-        let bytes = serialize(&Snapshot { version, state })?;
+        let bytes = serialize(&Snapshot {
+            version,
+            state: state.clone(),
+        })?;
         if let Some((snapshot, false)) = current {
             write_atomic(&self.backup(), &serialize(&snapshot)?).map_err(|e| e.to_string())?;
         }
@@ -117,6 +147,29 @@ fn serialize(value: &impl Serialize) -> Result<Vec<u8>, String> {
 }
 
 fn read_snapshot(path: &Path) -> io::Result<Snapshot> {
+    let bytes = read_bounded(path)?;
+    let mut snapshot: Snapshot = serde_json::from_slice(&bytes)?;
+    snapshot
+        .state
+        .validate()
+        .map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;
+    snapshot.state.normalize_card_statuses();
+    Ok(snapshot)
+}
+
+fn lock_file(directory: &Path, name: &str) -> io::Result<fs::File> {
+    fs::create_dir_all(directory)?;
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(directory.join(name))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+fn read_bounded(path: &Path) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     fs::File::open(path)?
         .take(MAX_BYTES + 1)
@@ -124,15 +177,10 @@ fn read_snapshot(path: &Path) -> io::Result<Snapshot> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "План превышает 8 МБ.",
+            "Файл превышает 8 МБ.",
         ));
     }
-    let snapshot: Snapshot = serde_json::from_slice(&bytes)?;
-    snapshot
-        .state
-        .validate()
-        .map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;
-    Ok(snapshot)
+    Ok(bytes)
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
