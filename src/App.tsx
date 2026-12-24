@@ -1,9 +1,10 @@
 'use client'
+import Day from './Day'
 import Notes from './Notes'
 import { invoke } from '@tauri-apps/api/core'
 import React, { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
-  LayoutGrid, FolderKanban, StickyNote, Plus, X, Ellipsis, Printer, Box, CodeXml, Cpu,
+  CalendarDays, LayoutGrid, FolderKanban, StickyNote, Plus, X, Ellipsis, Printer, Box, CodeXml, Cpu,
   ChevronUp, ChevronDown, Check, Trash2, Pencil, Pause, Play,
   CircleCheck, LockKeyhole, Database, Layers, Search
 } from 'lucide-react'
@@ -20,8 +21,8 @@ const tone=(p:Project)=>({'--tone':colors[p.category]} as CSSProperties)
 const blankTask=():Task=>({id:uid(),name:'',minutes:45,logs:[],status:'todo'})
 const blankProject=():Project=>({id:uid(),name:'',category:0,priority:2,tasks:[blankTask()]})
 type Modal={kind:'project'|'profile'|'edit'|'task'|'remove'|'newTask'|'import',pid?:string,tid?:string,imported?:State}
-const pages=['Доска','Проекты','Заметки']
-const glyphs=[LayoutGrid,FolderKanban,StickyNote]
+const pages=['Доска','Проекты','Заметки','День']
+const glyphs=[LayoutGrid,FolderKanban,StickyNote,CalendarDays]
 const columns: {status:TaskStatus,label:string}[] = [
   {status:'todo',label:'Входящие'},
   {status:'in_progress',label:'В работе'},
@@ -363,7 +364,7 @@ export default function Home(){
       <div className="tools"><button className="icon" title="Данные" aria-label="Данные" onClick={()=>go({kind:'profile'})}><Database/></button></div>
     </div></header>
     <main className="wrap" aria-busy={saving}>
-      {page===0?<Board s={s} saving={saving} open={id=>go({kind:'task',tid:id})} move={moveCard} add={addCard}/>:page===2?<Notes/>:<>
+      {page===0?<Board s={s} saving={saving} open={id=>go({kind:'task',tid:id})} move={moveCard} add={addCard}/>:page===2?<Notes/>:page===3?<Day/>:<>
         <div className="row between section">
           <div className="row title"><h1>Проекты</h1><span className="projectCount">{s.projects.length}</span></div>
           <button className="primary add" onClick={()=>go({kind:'edit'})}><Plus/>Новый проект</button>

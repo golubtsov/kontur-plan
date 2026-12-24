@@ -1,0 +1,253 @@
+.day-view {
+  margin: 32px auto 28px;
+  max-width: 1120px;
+}
+
+.day-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.day-date {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 13px;
+  border: 1px solid #343047;
+  border-radius: 11px;
+  background: #1d1a2a;
+  color: #ded3f6;
+  font-size: .9rem;
+}
+
+.day-date::first-letter {
+  text-transform: uppercase;
+}
+
+.day-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(285px, 1fr);
+  align-items: center;
+  gap: clamp(20px, 3vw, 46px);
+}
+
+.day-dial {
+  position: relative;
+  width: min(100%, 620px);
+  margin: auto;
+  aspect-ratio: 1;
+}
+
+.day-dial-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.day-dial-rim {
+  fill: #171522;
+  stroke: #292339;
+  stroke-width: 2;
+}
+
+.day-dial-core {
+  fill: #171520;
+  stroke: #322941;
+}
+
+.day-segment > path {
+  fill: currentColor;
+  fill-opacity: .28;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-opacity: .55;
+  stroke-linejoin: round;
+}
+
+.day-segment.is-current > path {
+  fill-opacity: .66;
+  stroke-opacity: 1;
+}
+
+.day-segment.is-current > svg {
+  color: #fff;
+}
+
+.day-hour {
+  color: #a7a0b6;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-hour.is-major {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.day-hour text {
+  fill: currentColor;
+}
+
+.day-hour line {
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.day-marker-halo {
+  fill: #ba9bff;
+  opacity: .25;
+}
+
+.day-marker {
+  fill: #fff4ff;
+  stroke: #b99bff;
+  stroke-width: 2;
+}
+
+.day-dial-readout {
+  position: absolute;
+  inset: 30% 28%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: center;
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.day-dial-readout time {
+  color: var(--ink);
+  font-size: clamp(2.25rem, 5vw, 4rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -.06em;
+  line-height: 1.05;
+  margin: 5px 0 10px;
+}
+
+.day-dial-activity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1px solid #494062;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.day-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.day-current,
+.day-agenda {
+  background: #1c1a26;
+  border: 1px solid #353046;
+  border-radius: 15px;
+}
+
+.day-current {
+  padding: 15px 17px 18px;
+  background: linear-gradient(130deg, #29213c, #1c1a26 76%);
+}
+
+.day-current-label {
+  color: #c8b9df;
+  font-size: .83rem;
+}
+
+.day-current-detail {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.day-current-detail h2 {
+  font-size: 1.25rem;
+  letter-spacing: -.3px;
+}
+
+.day-activity-icon {
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 27px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 17%, transparent);
+}
+
+.day-current-detail .day-activity-icon {
+  width: 42px;
+  height: 42px;
+  font-size: 1.25rem;
+}
+
+.day-agenda {
+  padding: 14px 9px 9px;
+}
+
+.day-agenda h2 {
+  margin: 0 8px 8px;
+  font-size: 1rem;
+  letter-spacing: -.15px;
+}
+
+.day-agenda ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.day-agenda li {
+  display: grid;
+  grid-template-columns: 31px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 37px;
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: .88rem;
+}
+
+.day-agenda li[aria-current="true"] {
+  background: #33284b;
+  border-color: #524066;
+}
+
+.day-interval {
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #c5bed3;
+}
+
+@media (max-width: 850px) {
+  .day-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .day-dial {
+    width: min(100%, 540px);
+  }
+}
+
+@media (max-width: 420px) {
+  .day-view { margin-top: 22px; }
+  .day-date { font-size: .78rem; padding: 6px 8px; }
+  .day-dial-readout { gap: 1px; font-size: .75rem; }
+  .day-dial-readout time { font-size: 1.9rem; margin: 3px 0 5px; }
+  .day-dial-activity { padding-top: 7px; }
+}
