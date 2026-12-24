@@ -25,7 +25,6 @@ export default function HistoryCalendar({ dates, selected, today, choose, close 
   const [month, setMonth] = useState(() => monthStart(selected))
   const saved = new Set(dates)
   const available = [today, ...dates].sort()
-  const firstMonth = monthStart(available[0])
   const lastMonth = monthStart(available[available.length - 1])
   const nextMonth = shiftMonth(month, 1)
   const monthLength = dayNum(add(nextMonth, -1))
@@ -56,7 +55,7 @@ export default function HistoryCalendar({ dates, selected, today, choose, close 
         <button className="icon close" type="button" aria-label="Закрыть календарь" onClick={closeCalendar}><X/></button>
         <h2 id="history-title">История</h2>
         <div className="day-calendar-nav">
-          <button className="icon" type="button" aria-label="Предыдущий месяц" disabled={month <= firstMonth}
+          <button className="icon" type="button" aria-label="Предыдущий месяц"
             onClick={() => setMonth(shiftMonth(month, -1))}><ChevronLeft/></button>
           <strong aria-live="polite">{monthFormat.format(new Date(month + 'T00:00:00Z'))}</strong>
           <button className="icon" type="button" aria-label="Следующий месяц" disabled={month >= lastMonth}
@@ -70,7 +69,7 @@ export default function HistoryCalendar({ dates, selected, today, choose, close 
             return (
               <button key={day} type="button" className={saved.has(day) ? 'day-calendar-saved' : undefined}
                 aria-label={formatDay(day)} aria-pressed={day === selected} aria-current={day === today ? 'date' : undefined}
-                disabled={day !== today && !saved.has(day)} onClick={() => selectDay(day)}>
+                disabled={day > today && !saved.has(day)} onClick={() => selectDay(day)}>
                 {index + 1}
               </button>
             )

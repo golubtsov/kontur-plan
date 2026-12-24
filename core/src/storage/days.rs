@@ -30,6 +30,7 @@ pub enum DayKind {
     Walk,
     Personal,
     Sleep,
+    Other,
 }
 
 impl DaySnapshot {
@@ -70,6 +71,24 @@ impl DaySnapshot {
                 .windows(2)
                 .all(|pair| pair[0].end == pair[1].start)
     }
+}
+
+#[derive(Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct DayFacts {
+    pub version: u64,
+    pub blocks: Vec<DayBlock>,
+}
+
+fn validate_facts(blocks: &[DayBlock]) -> Result<(), &'static str> {
+    if blocks.iter().any(|block| {
+        block.start >= block.end || block.end > 1440 || !crate::valid_name(&block.label)
+    }) {
+        return Err("Укажи название и время в пределах одного дня.");
+    }
+    if blocks.windows(2).any(|pair| pair[0].end > pair[1].start) {
+        return Err("Занятия пересекаются по времени.");
+    }
+    Ok(())
 }
 
 pub struct DayStore {
@@ -113,27 +132,79 @@ impl DayStore {
         Ok(snapshot)
     }
 
-    pub fn list(&self) -> io::Result<Vec<NaiveDate>> {
-        let entries = match fs::read_dir(&self.directory) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+    fn facts_directory(&self) -> PathBuf {
+        self.directory.join("facts")
+    }
+
+    fn facts_path(&self, day: NaiveDate) -> PathBuf {
+        self.facts_directory().join(format!("{day}.json"))
+    }
+
+    pub fn load_facts(&self, day: NaiveDate) -> io::Result<DayFacts> {
+        let bytes = match read_bounded(&self.facts_path(day)) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(DayFacts::default()),
             Err(error) => return Err(error),
         };
-        let mut days = Vec::new();
-        for entry in entries {
-            let entry = entry?;
-            if !entry.file_type()?.is_file() {
-                continue;
-            }
-            let name = entry.file_name();
-            if let Some(stem) = name.to_str().and_then(|s| s.strip_suffix(".json"))
-                && let Ok(day) = stem.parse::<NaiveDate>()
-                && stem == day.to_string()
-            {
-                days.push(day);
-            }
+        let facts: DayFacts = serde_json::from_slice(&bytes)?;
+        validate_facts(&facts.blocks)
+            .map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;
+        Ok(facts)
+    }
+
+    pub fn save_facts(
+        &self,
+        day: NaiveDate,
+        version: u64,
+        mut blocks: Vec<DayBlock>,
+    ) -> Result<DayFacts, String> {
+        blocks.sort_by_key(|block| block.start);
+        for block in &mut blocks {
+            block.label = block.label.trim().to_owned();
         }
+        validate_facts(&blocks)?;
+
+        let _lock = lock_file(&self.facts_directory(), "facts.lock").map_err(|e| e.to_string())?;
+        if self.load_facts(day).map_err(|e| e.to_string())?.version != version {
+            return Err("Записи уже изменились. Открой этот день заново перед сохранением.".into());
+        }
+        let facts = DayFacts {
+            version: version.checked_add(1).ok_or("Неверная версия записей.")?,
+            blocks,
+        };
+        let bytes = serde_json::to_vec_pretty(&facts).map_err(|e| e.to_string())?;
+        write_atomic(&self.facts_path(day), &bytes).map_err(|e| e.to_string())?;
+        Ok(facts)
+    }
+
+    pub fn list(&self) -> io::Result<Vec<NaiveDate>> {
+        let mut days = list_directory(&self.directory)?;
+        days.extend(list_directory(&self.facts_directory())?);
         days.sort_unstable_by(|a, b| b.cmp(a));
+        days.dedup();
         Ok(days)
     }
+}
+
+fn list_directory(directory: &Path) -> io::Result<Vec<NaiveDate>> {
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let mut days = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let name = entry.file_name();
+        if let Some(stem) = name.to_str().and_then(|s| s.strip_suffix(".json"))
+            && let Ok(day) = stem.parse::<NaiveDate>()
+            && stem == day.to_string()
+        {
+            days.push(day);
+        }
+    }
+    Ok(days)
 }

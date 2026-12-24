@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use kontur_core::storage::days::{DayKind, DayStore};
+use kontur_core::storage::days::{DayBlock, DayKind, DayStore};
 use std::{fs, io};
 
 fn day(number: u32) -> NaiveDate {
@@ -45,4 +45,81 @@ fn damaged_records_are_reported_and_preserved() {
     );
     assert!(store.capture(day(24)).is_err());
     assert_eq!(fs::read(path).unwrap(), b"broken");
+}
+
+fn activity(start: u16, end: u16, label: &str) -> DayBlock {
+    DayBlock {
+        start,
+        end,
+        label: label.into(),
+        kind: DayKind::Other,
+    }
+}
+
+#[test]
+fn facts_round_trip_without_changing_the_plan_and_are_listed_on_their_own_date() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = DayStore::new(directory.path());
+    let plan = store.capture(day(24)).unwrap();
+
+    let saved = store
+        .save_facts(
+            day(24),
+            0,
+            vec![activity(540, 600, "Встреча"), activity(0, 360, " Сон ")],
+        )
+        .unwrap();
+    assert_eq!(saved.version, 1);
+    assert_eq!(saved.blocks[0].label, "Сон");
+    assert_eq!(store.load(day(24)).unwrap(), Some(plan));
+    store
+        .save_facts(day(23), 0, vec![activity(1380, 1440, "Чтение")])
+        .unwrap();
+    assert_eq!(store.list().unwrap(), vec![day(24), day(23)]);
+    assert!(store.load(day(23)).unwrap().is_none());
+
+    let reopened = DayStore::new(directory.path());
+    assert_eq!(reopened.load_facts(day(24)).unwrap(), saved);
+    let edited = reopened
+        .save_facts(day(24), 1, vec![activity(545, 610, "Новая встреча")])
+        .unwrap();
+    assert_eq!(edited.blocks.len(), 1);
+    assert_eq!(edited.version, 2);
+    assert!(reopened.save_facts(day(24), 1, vec![]).is_err());
+    assert_eq!(reopened.load_facts(day(24)).unwrap(), edited);
+    assert!(
+        reopened
+            .save_facts(day(24), 2, vec![])
+            .unwrap()
+            .blocks
+            .is_empty()
+    );
+}
+
+#[test]
+fn rejects_overlapping_and_invalid_fact_intervals_without_partial_writes() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = DayStore::new(directory.path());
+    let saved = store
+        .save_facts(
+            day(24),
+            0,
+            vec![activity(60, 120, "Первое"), activity(120, 180, "Второе")],
+        )
+        .unwrap();
+    assert!(
+        store
+            .save_facts(
+                day(24),
+                1,
+                vec![activity(60, 121, "Первое"), activity(120, 180, "Второе"),]
+            )
+            .is_err()
+    );
+    assert!(
+        store
+            .save_facts(day(24), 1, vec![activity(1380, 1441, "За полночью")])
+            .is_err()
+    );
+    assert_eq!(store.load_facts(day(24)).unwrap(), saved);
 }

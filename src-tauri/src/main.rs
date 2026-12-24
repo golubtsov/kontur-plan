@@ -4,7 +4,7 @@ use kontur_core::{
     Plan,
     storage::{
         Loaded, Store,
-        days::{DaySnapshot, DayStore},
+        days::{DayBlock, DayFacts, DaySnapshot, DayStore},
         notes::{NotesSnapshot, NotesStore},
         write_export,
     },
@@ -38,6 +38,23 @@ fn load_day(store: State<'_, DayStore>, day: String) -> Result<Option<DaySnapsho
     store
         .load(day.parse().map_err(|_| "Неверная дата.")?)
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn load_day_facts(store: State<'_, DayStore>, day: String) -> Result<DayFacts, String> {
+    store
+        .load_facts(day.parse().map_err(|_| "Неверная дата.")?)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn save_day_facts(
+    store: State<'_, DayStore>,
+    day: String,
+    version: u64,
+    blocks: Vec<DayBlock>,
+) -> Result<DayFacts, String> {
+    store.save_facts(day.parse().map_err(|_| "Неверная дата.")?, version, blocks)
 }
 
 #[tauri::command]
@@ -118,6 +135,8 @@ fn main() {
             capture_day,
             load_day,
             list_days,
+            load_day_facts,
+            save_day_facts,
             load_notes,
             save_note,
             delete_note,

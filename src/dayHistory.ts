@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useState } from 'react'
 
-export type DayKind = 'home' | 'work' | 'lunch' | 'sport' | 'walk' | 'personal' | 'sleep'
+export type DayKind = 'home' | 'work' | 'lunch' | 'sport' | 'walk' | 'personal' | 'sleep' | 'other'
 export type DayBlock = { start: number, end: number, label: string, kind: DayKind }
 export type DaySnapshot = { day: string, blocks: DayBlock[] }
 
