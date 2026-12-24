@@ -1,5 +1,6 @@
 'use client'
 import Day from './Day'
+import { useDayHistory } from './dayHistory'
 import Notes from './Notes'
 import { invoke } from '@tauri-apps/api/core'
 import React, { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -255,6 +256,7 @@ function ProjectInfo({p,s,go,save,move}:{p:Project,s:State,go:(m:Modal)=>void,sa
   </div>
 }
 export default function Home(){
+  const dayHistory=useDayHistory()
   const [s,setState]=useState<State>()
   const [version,setVersion]=useState(0)
   const [page,navigate]=useState(0)
@@ -364,7 +366,7 @@ export default function Home(){
       <div className="tools"><button className="icon" title="Данные" aria-label="Данные" onClick={()=>go({kind:'profile'})}><Database/></button></div>
     </div></header>
     <main className="wrap" aria-busy={saving}>
-      {page===0?<Board s={s} saving={saving} open={id=>go({kind:'task',tid:id})} move={moveCard} add={addCard}/>:page===2?<Notes/>:page===3?<Day/>:<>
+      {page===0?<Board s={s} saving={saving} open={id=>go({kind:'task',tid:id})} move={moveCard} add={addCard}/>:page===2?<Notes/>:page===3?<Day history={dayHistory}/>:<>
         <div className="row between section">
           <div className="row title"><h1>Проекты</h1><span className="projectCount">{s.projects.length}</span></div>
           <button className="primary add" onClick={()=>go({kind:'edit'})}><Plus/>Новый проект</button>

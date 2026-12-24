@@ -251,3 +251,41 @@
   .day-dial-readout time { font-size: 1.9rem; margin: 3px 0 5px; }
   .day-dial-activity { padding-top: 7px; }
 }
+
+.day-controls,
+.day-history {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.day-controls {
+  justify-content: flex-end;
+}
+
+.day-history {
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.day-history select {
+  width: auto;
+  max-width: 15rem;
+  margin: 0;
+}
+
+.day-dial-readout .day-archived-date {
+  font-size: clamp(1.25rem, 3vw, 2.6rem);
+}
+
+.day-history-empty {
+  margin-top: 0;
+  font-size: .85rem;
+}
+
+@media (max-width: 540px) {
+  .day-heading { align-items: flex-start; }
+  .day-controls { flex-direction: column; align-items: flex-end; }
+  .day-history select { max-width: 11rem; }
+}

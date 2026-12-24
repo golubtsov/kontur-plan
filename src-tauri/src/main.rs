@@ -4,6 +4,7 @@ use kontur_core::{
     Plan,
     storage::{
         Loaded, Store,
+        days::{DaySnapshot, DayStore},
         notes::{NotesSnapshot, NotesStore},
         write_export,
     },
@@ -23,6 +24,30 @@ fn save_plan(store: State<'_, Mutex<Store>>, version: u64, state: Plan) -> Resul
         .lock()
         .map_err(|e| e.to_string())?
         .save(version, state)
+}
+
+#[tauri::command]
+fn capture_day(store: State<'_, DayStore>, day: String) -> Result<DaySnapshot, String> {
+    store
+        .capture(day.parse().map_err(|_| "Неверная дата.")?)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn load_day(store: State<'_, DayStore>, day: String) -> Result<Option<DaySnapshot>, String> {
+    store
+        .load(day.parse().map_err(|_| "Неверная дата.")?)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_days(store: State<'_, DayStore>) -> Result<Vec<String>, String> {
+    Ok(store
+        .list()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|day| day.to_string())
+        .collect())
 }
 
 #[tauri::command]
@@ -83,12 +108,16 @@ fn main() {
             let directory = app.path().app_local_data_dir()?;
             app.manage(Mutex::new(Store::new(&directory)));
             app.manage(NotesStore::new(&directory));
+            app.manage(DayStore::new(&directory));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             load_plan,
             save_plan,
             export_plan,
+            capture_day,
+            load_day,
+            list_days,
             load_notes,
             save_note,
             delete_note,
