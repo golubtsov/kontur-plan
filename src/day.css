@@ -252,27 +252,81 @@
   .day-dial-activity { padding-top: 7px; }
 }
 
-.day-controls,
-.day-history {
+.day-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
-.day-controls {
-  justify-content: flex-end;
+.day-calendar {
+  width: min(92vw, 390px);
 }
 
-.day-history {
+.day-calendar-nav,
+.day-calendar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.day-calendar-nav strong::first-letter {
+  text-transform: uppercase;
+}
+
+.day-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 10px 0 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-calendar-weekday {
   color: var(--muted);
-  font-size: .85rem;
+  font-size: .75rem;
+  padding-bottom: 4px;
 }
 
-.day-history select {
-  width: auto;
-  max-width: 15rem;
-  margin: 0;
+.day-calendar-grid button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: .9rem;
+}
+
+.day-calendar-grid button:enabled:hover {
+  background: #33284b;
+}
+
+.day-calendar-grid button[aria-current="date"] {
+  border-color: #6f5a91;
+}
+
+.day-calendar-grid button[aria-pressed="true"] {
+  background: #493566;
+  color: #f1e5ff;
+}
+
+.day-calendar-grid button.day-calendar-saved::after {
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  content: "";
+}
+
+.day-calendar-footer {
+  color: var(--muted);
+  font-size: .75rem;
 }
 
 .day-dial-readout .day-archived-date {
@@ -287,5 +341,4 @@
 @media (max-width: 540px) {
   .day-heading { align-items: flex-start; }
   .day-controls { flex-direction: column; align-items: flex-end; }
-  .day-history select { max-width: 11rem; }
 }

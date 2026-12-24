@@ -1,7 +1,8 @@
 import { BedDouble, Box, BriefcaseBusiness, CalendarDays, Dumbbell, House, Trees, Utensils } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useState } from 'react'
-import { localDay, type DayKind, type DaySnapshot, type useDayHistory } from './dayHistory'
+import HistoryCalendar from './HistoryCalendar'
+import { dateAtNoon, formatDay, localDay, type DayKind, type DaySnapshot, type useDayHistory } from './dayHistory'
 import './day.css'
 
 const minutesPerDay = 24 * 60
@@ -16,9 +17,7 @@ const activityStyle = {
   sleep: { color: '#9a9cee', Icon: BedDouble },
 } satisfies Record<DayKind, { color: string, Icon: typeof House }>
 
-const dateFormat = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const shortDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' })
-const dateAtNoon = (day: string) => new Date(day + 'T12:00:00')
 
 const clockTime = (minute: number) => {
   const hour = Math.floor(minute / 60) % 24
@@ -58,6 +57,7 @@ function useLocalClock() {
 
 export default function Day({ history }: { history: ReturnType<typeof useDayHistory> }) {
   const [selected, select] = useState('')
+  const [calendarOpen, openCalendar] = useState(false)
   const [dates, setDates] = useState<string[]>([])
   const [listFailed, setListFailed] = useState(false)
   const [archived, setArchived] = useState<{ day: string, snapshot: DaySnapshot | null }>()
@@ -90,8 +90,7 @@ export default function Day({ history }: { history: ReturnType<typeof useDayHist
 
   const snapshot = viewingToday ? history.snapshot : archived?.day === day ? archived.snapshot : undefined
   const failed = viewingToday ? history.captureFailed : loadFailed === day
-  const dayDate = dateAtNoon(day)
-  const dateLabel = dateFormat.format(dayDate)
+  const dateLabel = formatDay(day)
 
   return (
     <section className="day-view" aria-labelledby="day-title">
@@ -99,17 +98,14 @@ export default function Day({ history }: { history: ReturnType<typeof useDayHist
         <h1 id="day-title">День</h1>
         <div className="day-controls">
           <span className="day-date"><CalendarDays aria-hidden="true" size={17}/><time dateTime={day}>{dateLabel}</time></span>
-          <label className="day-history">
-            <span>История</span>
-            <select value={viewingToday ? '' : selected} onChange={event => select(event.target.value)}>
-              <option value="">Сегодня</option>
-              {dates.filter(date => date !== history.day).map(date => (
-                <option key={date} value={date}>{dateFormat.format(dateAtNoon(date))}</option>
-              ))}
-            </select>
-          </label>
+          <button className="secondary day-history" type="button" aria-haspopup="dialog" onClick={() => openCalendar(true)}>
+            <CalendarDays aria-hidden="true" size={17}/>История
+          </button>
         </div>
       </div>
+      {calendarOpen && <HistoryCalendar dates={dates} selected={day} today={history.day}
+        choose={date => select(date === history.day ? '' : date)}
+        close={() => openCalendar(false)}/>}
       {listFailed && <p role="alert">Не удалось открыть список дней. <button className="link" onClick={() => retry(n => n + 1)}>Повторить</button></p>}
       {snapshot ? <DayChart snapshot={snapshot} viewingToday={viewingToday}/> : failed ? (
         <p role="alert">

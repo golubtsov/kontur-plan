@@ -5,6 +5,10 @@ export type DayKind = 'home' | 'work' | 'lunch' | 'sport' | 'walk' | 'personal' 
 export type DayBlock = { start: number, end: number, label: string, kind: DayKind }
 export type DaySnapshot = { day: string, blocks: DayBlock[] }
 
+const dateFormat = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+export const dateAtNoon = (day: string) => new Date(day + 'T12:00:00')
+export const formatDay = (day: string) => dateFormat.format(dateAtNoon(day))
+
 export function localDay(now: Date) {
   return [
     String(now.getFullYear()).padStart(4, '0'),
