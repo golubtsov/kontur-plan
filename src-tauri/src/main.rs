@@ -4,7 +4,7 @@ use kontur_core::{
     Plan,
     storage::{
         Loaded, Store,
-        days::{DayBlock, DayFacts, DaySnapshot, DayStore},
+        days::{DayBlock, DayCategory, DayFacts, DaySnapshot, DayStore},
         notes::{NotesSnapshot, NotesStore},
         write_export,
     },
@@ -41,6 +41,16 @@ fn load_day(store: State<'_, DayStore>, day: String) -> Result<Option<DaySnapsho
 }
 
 #[tauri::command]
+fn save_day_plan(
+    store: State<'_, DayStore>,
+    day: String,
+    expected: Vec<DayBlock>,
+    blocks: Vec<DayBlock>,
+) -> Result<DaySnapshot, String> {
+    store.save_plan(day.parse().map_err(|_| "Неверная дата.")?, expected, blocks)
+}
+
+#[tauri::command]
 fn load_day_facts(store: State<'_, DayStore>, day: String) -> Result<DayFacts, String> {
     store
         .load_facts(day.parse().map_err(|_| "Неверная дата.")?)
@@ -55,6 +65,20 @@ fn save_day_facts(
     blocks: Vec<DayBlock>,
 ) -> Result<DayFacts, String> {
     store.save_facts(day.parse().map_err(|_| "Неверная дата.")?, version, blocks)
+}
+
+#[tauri::command]
+fn load_day_categories(store: State<'_, DayStore>) -> Result<Vec<DayCategory>, String> {
+    store.load_categories().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn save_day_category(
+    store: State<'_, DayStore>,
+    category: DayCategory,
+    overwrite: bool,
+) -> Result<DayCategory, String> {
+    store.save_category(category, overwrite)
 }
 
 #[tauri::command]
@@ -135,6 +159,9 @@ fn main() {
             capture_day,
             load_day,
             list_days,
+            load_day_categories,
+            save_day_category,
+            save_day_plan,
             load_day_facts,
             save_day_facts,
             load_notes,

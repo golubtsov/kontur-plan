@@ -1,8 +1,30 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useState } from 'react'
+import type { DayInterval } from './dayIntervals'
 
 export type DayKind = 'home' | 'work' | 'lunch' | 'sport' | 'walk' | 'personal' | 'sleep' | 'other'
-export type DayBlock = { start: number, end: number, label: string, kind: DayKind }
+export type DayAppearance = { icon: string, color: string }
+export type DayCategory = { name: string, style: number, appearance?: DayAppearance }
+export type DayBlock = DayInterval & { label: string, kind: DayKind, category?: DayCategory, tasks?: string[] }
+export const dayKinds: Record<DayKind, string> = {
+  home: 'Дом и быт',
+  work: 'Работа',
+  lunch: 'Обед',
+  sport: 'Спорт',
+  walk: 'Прогулка',
+  personal: 'Личные проекты',
+  sleep: 'Сон',
+  other: 'Другое',
+}
+
+export const categoryKey = (name: string) => name.trim().toLowerCase()
+
+export const blockCategoryName = (block: DayBlock) => block.category?.name ?? dayKinds[block.kind]
+
+export function blockTasks(block: DayBlock): string[] {
+  return block.tasks ?? (block.label.trim() !== blockCategoryName(block) ? [block.label] : [])
+}
+
 export type DaySnapshot = { day: string, blocks: DayBlock[] }
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -47,6 +69,7 @@ export function useDayHistory() {
     day,
     snapshot: current?.snapshot,
     captureFailed: Boolean(current && !current.snapshot),
+    updateSnapshot: (snapshot: DaySnapshot) => setCapture(current => current?.day === snapshot.day ? { day: snapshot.day, snapshot } : current),
     retryCapture: () => retry(count => count + 1),
   }
 }

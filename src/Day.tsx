@@ -2,8 +2,7 @@ import { CalendarDays } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useState } from 'react'
 import HistoryCalendar from './HistoryCalendar'
-import DayChart from './DayChart'
-import DayFact from './DayFact'
+import DayFact, { DayPlan } from './DayFact'
 import { formatDay, type DaySnapshot, type useDayHistory } from './dayHistory'
 import './day.css'
 
@@ -65,7 +64,10 @@ export default function Day({ history }: { history: ReturnType<typeof useDayHist
         close={() => openCalendar(false)}/>}
       {listFailed && <p role="alert">Не удалось открыть список дней. <button className="link" onClick={() => retry(n => n + 1)}>Повторить</button></p>}
       {view === 'fact' ? <DayFact key={day} day={day} saved={() => setDates(old => old.includes(day) ? old : [...old, day])}/> :
-        snapshot ? <DayChart snapshot={snapshot} viewingToday={viewingToday}/> : failed ? (
+        snapshot ? <DayPlan key={day} snapshot={snapshot} viewingToday={viewingToday} saved={updated => {
+          if (viewingToday) history.updateSnapshot(updated)
+          else setArchived(current => current?.day === day ? { day, snapshot: updated } : current)
+        }}/> : failed ? (
         <p role="alert">
           {viewingToday ? 'Не удалось сохранить сегодняшний распорядок.' : 'Не удалось открыть сохранённый день.'}{' '}
           <button className="link" onClick={viewingToday ? history.retryCapture : () => retry(n => n + 1)}>Повторить</button>
